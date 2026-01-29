@@ -1,7 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
-import React from "react";
 
 type Player = "X" | "O";
 type Cell = Player | null;
@@ -28,25 +28,198 @@ function calculateWinner(board: Cell[]): { winner: Player | null; line: number[]
 }
 
 export default function TicTacToePage() {
-  const [board, setBoard] = React.useState<Cell[]>(Array(9).fill(null));
-  const [xIsNext, setXIsNext] = React.useState(true);
+  const gameRef = useRef<any>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  const currentPlayer: Player = xIsNext ? "X" : "O";
-  const { winner, line } = calculateWinner(board);
-  const isDraw = !winner && board.every((c) => c !== null);
+  useEffect(() => {
+    if (!containerRef.current || gameRef.current) return;
 
-  function onCellClick(i: number) {
-    if (board[i] || winner) return;
-    const next = board.slice();
-    next[i] = currentPlayer;
-    setBoard(next);
-    setXIsNext(!xIsNext);
-  }
+    // Dynamically import Phaser to avoid SSR issues
+    import("phaser").then((Phaser) => {
+      class TicTacToeScene extends Phaser.Scene {
+        private board: Cell[] = Array(9).fill(null);
+        private xIsNext: boolean = true;
+        private cells: any[] = [];
+        private markers: any[] = [];
+        private statusText!: any;
+        private resetButton!: any;
+        private resetText!: any;
+        private cellSize: number = 110;
+        private cellSpacing: number = 10;
+        private boardStartX: number = 0;
+        private boardStartY: number = 0;
 
-  function reset() {
-    setBoard(Array(9).fill(null));
-    setXIsNext(true);
-  }
+        constructor() {
+          super({ key: "TicTacToeScene" });
+        }
+
+        create() {
+          const width = this.cameras.main.width;
+          const height = this.cameras.main.height;
+
+          // Calculate board position to center it
+          const boardWidth = this.cellSize * 3 + this.cellSpacing * 2;
+          const boardHeight = this.cellSize * 3 + this.cellSpacing * 2;
+          this.boardStartX = (width - boardWidth) / 2;
+          this.boardStartY = 100;
+
+          // Create cells
+          for (let row = 0; row < 3; row++) {
+            for (let col = 0; col < 3; col++) {
+              const index = row * 3 + col;
+              const x = this.boardStartX + col * (this.cellSize + this.cellSpacing) + this.cellSize / 2;
+              const y = this.boardStartY + row * (this.cellSize + this.cellSpacing) + this.cellSize / 2;
+
+              // Create cell rectangle
+              const cell = this.add.rectangle(x, y, this.cellSize, this.cellSize, 0xffffff, 1);
+              cell.setStrokeStyle(1, 0x000000, 0.2);
+              cell.setInteractive({ useHandCursor: true });
+              cell.setData("index", index);
+
+              cell.on("pointerdown", () => this.handleCellClick(index));
+              cell.on("pointerover", () => {
+                if (!this.board[index] && !this.getWinner().winner) {
+                  cell.setFillStyle(0xf0f0f0);
+                }
+              });
+              cell.on("pointerout", () => {
+                const { line } = calculateWinner(this.board);
+                const isWinningCell = line ? line.includes(index) : false;
+                cell.setFillStyle(isWinningCell ? 0xc8ffc8 : 0xffffff);
+              });
+
+              this.cells[index] = cell;
+
+              // Create marker text (initially empty)
+              const marker = this.add.text(x, y, "", {
+                fontSize: "44px",
+                fontWeight: "700",
+                color: "#000000",
+              });
+              marker.setOrigin(0.5);
+              marker.setVisible(false);
+              this.markers[index] = marker;
+            }
+          }
+
+          // Status text
+          this.statusText = this.add.text(width / 2, 50, "Turn: X", {
+            fontSize: "18px",
+            color: "#000000",
+          });
+          this.statusText.setOrigin(0.5);
+
+          // Reset button
+          const resetY = this.boardStartY + boardHeight + 40;
+          this.resetButton = this.add.rectangle(width / 2, resetY, 120, 40, 0xffffff, 1);
+          this.resetButton.setStrokeStyle(1, 0x000000, 0.2);
+          this.resetButton.setInteractive({ useHandCursor: true });
+          this.resetButton.on("pointerdown", () => this.resetGame());
+          this.resetButton.on("pointerover", () => this.resetButton.setFillStyle(0xf0f0f0));
+          this.resetButton.on("pointerout", () => this.resetButton.setFillStyle(0xffffff));
+
+          this.resetText = this.add.text(width / 2, resetY, "Reset", {
+            fontSize: "16px",
+            fontWeight: "600",
+            color: "#000000",
+          });
+          this.resetText.setOrigin(0.5);
+
+          this.updateDisplay();
+        }
+
+        private getCurrentPlayer(): Player {
+          return this.xIsNext ? "X" : "O";
+        }
+
+        private getWinner(): { winner: Player | null; line: number[] | null } {
+          return calculateWinner(this.board);
+        }
+
+        private handleCellClick(index: number) {
+          const { winner } = this.getWinner();
+          if (this.board[index] || winner) return;
+
+          this.board[index] = this.getCurrentPlayer();
+          this.xIsNext = !this.xIsNext;
+
+          this.updateDisplay();
+        }
+
+        private updateDisplay() {
+          const { winner, line } = this.getWinner();
+          const isDraw = !winner && this.board.every((c) => c !== null);
+
+          // Update status text
+          if (winner) {
+            this.statusText.setText(`Winner: ${winner}`);
+          } else if (isDraw) {
+            this.statusText.setText("Draw!");
+          } else {
+            this.statusText.setText(`Turn: ${this.getCurrentPlayer()}`);
+          }
+
+          // Update markers and cell colors
+          for (let i = 0; i < 9; i++) {
+            const cell = this.cells[i];
+            const marker = this.markers[i];
+            const isWinningCell = line ? line.includes(i) : false;
+
+            // Update marker
+            if (this.board[i]) {
+              marker.setText(this.board[i]);
+              marker.setVisible(true);
+            } else {
+              marker.setVisible(false);
+            }
+
+            // Update cell color
+            if (isWinningCell) {
+              cell.setFillStyle(0xc8ffc8); // Light green for winning cells
+            } else {
+              cell.setFillStyle(0xffffff);
+            }
+
+            // Disable interaction if cell is filled or game is over
+            if (this.board[i] || winner) {
+              cell.disableInteractive();
+            } else {
+              cell.setInteractive({ useHandCursor: true });
+            }
+          }
+        }
+
+        private resetGame() {
+          this.board = Array(9).fill(null);
+          this.xIsNext = true;
+          this.updateDisplay();
+
+          // Re-enable all cells
+          for (const cell of this.cells) {
+            cell.setInteractive({ useHandCursor: true });
+          }
+        }
+      }
+
+      const config: Phaser.Types.Core.GameConfig = {
+        type: Phaser.AUTO,
+        width: 800,
+        height: 600,
+        parent: containerRef.current,
+        scene: TicTacToeScene,
+        backgroundColor: "#ffffff",
+      };
+
+      gameRef.current = new Phaser.Game(config);
+    });
+
+    return () => {
+      if (gameRef.current) {
+        gameRef.current.destroy(true);
+        gameRef.current = null;
+      }
+    };
+  }, []);
 
   return (
     <main style={{ maxWidth: 900, margin: "40px auto", padding: 16 }}>
@@ -56,57 +229,7 @@ export default function TicTacToePage() {
           ← Back to Lobby
         </Link>
       </div>
-
-      <p style={{ marginTop: 12, opacity: 0.85 }}>
-        {winner ? `Winner: ${winner}` : isDraw ? "Draw!" : `Turn: ${currentPlayer}`}
-      </p>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(3, 110px)",
-          gap: 10,
-          marginTop: 16,
-        }}
-      >
-        {board.map((cell, i) => {
-          const isWinningCell = line ? line.includes(i) : false;
-          return (
-            <button
-              key={i}
-              onClick={() => onCellClick(i)}
-              aria-label={`Cell ${i + 1}`}
-              style={{
-                width: 110,
-                height: 110,
-                fontSize: 44,
-                fontWeight: 700,
-                borderRadius: 14,
-                border: "1px solid rgba(0,0,0,0.2)",
-                cursor: board[i] || winner ? "not-allowed" : "pointer",
-                background: isWinningCell ? "rgba(0, 200, 0, 0.12)" : "white",
-              }}
-            >
-              {cell ?? ""}
-            </button>
-          );
-        })}
-      </div>
-
-      <div style={{ marginTop: 18, display: "flex", gap: 10 }}>
-        <button
-          onClick={reset}
-          style={{
-            padding: "10px 14px",
-            borderRadius: 10,
-            border: "1px solid rgba(0,0,0,0.2)",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          Reset
-        </button>
-      </div>
+      <div ref={containerRef} style={{ marginTop: 16, display: "flex", justifyContent: "center" }} />
     </main>
   );
 }
