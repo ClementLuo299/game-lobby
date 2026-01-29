@@ -1,6 +1,6 @@
 # Game Lobby
 
-A Next.js-based game lobby application that serves as a hub for playing various games. Currently features a local 2-player Tic-Tac-Toe game.
+A Next.js-based game lobby application that serves as a hub for playing various games. Features three local 2-player games: Tic-Tac-Toe, Connect 4, and Checkers. All games are built with Phaser.js for smooth gameplay and animations.
 
 ## Project Structure
 
@@ -64,10 +64,19 @@ Contains static assets served at the root URL path. These files are accessible d
 
 - **Framework**: Next.js 16.1.6 (App Router)
 - **UI Library**: React 19.2.3
+- **Game Engine**: Phaser.js 3.90.0
 - **Language**: TypeScript 5
 - **Styling**: Tailwind CSS 4
 - **Linting**: ESLint with Next.js config
 
+## Available Games
+
+All games are local 2-player games played on the same device:
+
+1. **Tic-Tac-Toe** - Classic 3x3 grid game where players take turns placing X and O markers
+2. **Connect 4** - Drop colored pieces into columns to get 4 in a row (horizontal, vertical, or diagonal)
+3. **Checkers** - Traditional checkerboard game with diagonal moves and jumps
+
 ## Project Status
 
-This is an MVP (Minimum Viable Product) version of the game lobby. Currently, only Tic-Tac-Toe is available as a local 2-player game on the same device. The architecture is set up to easily add more games in the future.
+This is an MVP (Minimum Viable Product) version of the game lobby. All games are implemented using Phaser.js for rendering and game logic. The architecture is set up to easily add more games in the future.
